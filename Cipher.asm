@@ -47,6 +47,7 @@ MainMenu:
     je DoDecrypt               ; Caesar Decrypt
     cmp al, '3'
     je DoXor                   ; XOR Cipher
+    cmp al, '4'
     je ExitProgram
 
     mov eax, lightRed          ; errors are shown in red
