@@ -17,7 +17,12 @@ errKey    BYTE "Invalid key! Must be between 1 and 25.",13,10,0
 msgResult BYTE "Result: ",0
 buffer    BYTE 101 DUP(0)            ; stores the user's text
 key       DWORD ?                    ; stores the user's key
-
+msgXKey   BYTE "Enter XOR key (1-255): ",0
+errXKey   BYTE "Invalid key! Must be between 1 and 255.",13,10,0
+msgCipher BYTE "Encrypted (hex): ",0
+msgPlain  BYTE "Decrypted back : ",0
+xorLen    DWORD ?                  ; number of characters typed
+xorKey    BYTE ?                   ; XOR key (1-255)
 .code
 main PROC
 
@@ -40,8 +45,8 @@ MainMenu:
     je DoEncrypt               ; Caesar Encrypt
     cmp al, '2'
     je DoDecrypt               ; Caesar Decrypt
-    je NotReady                ; XOR Cipher (later part)
-    cmp al, '4'
+    cmp al, '3'
+    je DoXor                   ; XOR Cipher
     je ExitProgram
 
     mov eax, lightRed          ; errors are shown in red
@@ -76,6 +81,58 @@ Process:
     call SetTextColor
     jmp MainMenu
 
+    DoXor:
+    mov edx, OFFSET msgText
+    call WriteString
+    mov edx, OFFSET buffer
+    mov ecx, SIZEOF buffer - 1
+    call ReadString            ; EAX = number of characters typed
+    mov xorLen, eax            ; keep the length (XOR output may contain 0)
+
+    mov edx, OFFSET msgXKey
+    call WriteString
+    call ReadInt               ; key goes into EAX
+    cmp eax, 1
+    jl BadXKey
+    cmp eax, 255
+    jg BadXKey
+    mov xorKey, al             ; a byte is enough for 1-255
+
+    mov esi, OFFSET buffer
+    mov ecx, xorLen
+    call XorText               ; encrypt
+
+    mov eax, lightCyan
+    call SetTextColor
+    mov edx, OFFSET msgCipher
+    call WriteString
+    mov esi, OFFSET buffer
+    mov ecx, xorLen
+    call ShowHex               ; show the encrypted bytes in hex
+
+    mov esi, OFFSET buffer
+    mov ecx, xorLen
+    call XorText               ; same operation again = decrypt
+
+    mov eax, lightGreen
+    call SetTextColor
+    mov edx, OFFSET msgPlain
+    call WriteString
+    mov edx, OFFSET buffer
+    call WriteString
+    call Crlf
+    mov eax, white
+    call SetTextColor
+    jmp MainMenu
+
+BadXKey:
+    mov eax, lightRed
+    call SetTextColor
+    mov edx, OFFSET errXKey
+    call WriteString
+    mov eax, white
+    call SetTextColor
+    jmp MainMenu
 NotReady:
     mov eax, lightCyan
     call SetTextColor
@@ -177,4 +234,51 @@ ShiftDone:
     pop eax
     ret
 ShiftText ENDP
+;------------------------------------------------------------
+; XorText: XORs every byte of the text with xorKey
+; Receives: ESI = offset of text, ECX = number of bytes
+;------------------------------------------------------------
+XorText PROC
+    push eax                   ; save registers
+    push ecx
+    push esi
+    jecxz XDone                ; length 0 -> nothing to do
+    mov al, xorKey             ; AL = the key
+XLoop:
+    xor BYTE PTR [esi], al     ; byte = byte XOR key
+    inc esi
+    loop XLoop
+XDone:
+    pop esi                    ; restore in reverse order
+    pop ecx
+    pop eax
+    ret
+XorText ENDP
+
+;------------------------------------------------------------
+; ShowHex: prints every byte as 2 hex digits
+; Receives: ESI = offset of text, ECX = number of bytes
+;------------------------------------------------------------
+ShowHex PROC
+    push eax
+    push ebx
+    push ecx
+    push esi
+    jecxz HDone
+    mov ebx, 1                 ; WriteHexB: EBX = size in bytes
+HLoop:
+    movzx eax, BYTE PTR [esi]  ; get one byte
+    call WriteHexB             ; prints it as 2 hex digits
+    mov al, ' '
+    call WriteChar             ; space between bytes
+    inc esi
+    loop HLoop
+HDone:
+    call Crlf
+    pop esi
+    pop ecx
+    pop ebx
+    pop eax
+    ret
+ShowHex ENDP
 END main
