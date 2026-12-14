@@ -10,10 +10,11 @@ menuOpts  BYTE "1. Caesar Encrypt",13,10,
 msgSoon   BYTE "This option will be added in the next part.",13,10,0
 errMenu   BYTE "Invalid choice! Try again.",13,10,0
 msgBye    BYTE "Program ended.",13,10,0
+
 msgText   BYTE "Enter text: ",0
 msgKey    BYTE "Enter key (1-25): ",0
 errKey    BYTE "Invalid key! Must be between 1 and 25.",13,10,0
-msgGot    BYTE "Text received: ",0
+msgResult BYTE "Result: ",0
 buffer    BYTE 101 DUP(0)            ; stores the user's text
 key       DWORD ?                    ; stores the user's key
 
@@ -36,10 +37,9 @@ MainMenu:
     call Crlf
 
     cmp al, '1'
-    je GetData                 ; Caesar Encrypt
+    je DoEncrypt               ; Caesar Encrypt
     cmp al, '2'
-    je GetData                 ; Caesar Decrypt
-    cmp al, '3'
+    je DoDecrypt               ; Caesar Decrypt
     je NotReady                ; XOR Cipher (later part)
     cmp al, '4'
     je ExitProgram
@@ -49,15 +49,33 @@ MainMenu:
     mov edx, OFFSET errMenu
     call WriteString
     jmp MainMenu
-GetData:
+
+    DoEncrypt:
     call GetInput              ; CF = 1 if the key was invalid
-    jc MainMenu                ; invalid key -> back to the menu
-    mov edx, OFFSET msgGot     ; temporary check, replaced in Part 3
+    jc MainMenu
+    mov ebx, key               ; shift = key
+    jmp Process
+
+DoDecrypt:
+    call GetInput
+    jc MainMenu
+    mov ebx, 26
+    sub ebx, key               ; shift = 26 - key (undoes the encryption)
+
+Process:
+    mov esi, OFFSET buffer     ; ESI = address of the text
+    call ShiftText             ; EBX = shift amount
+    mov eax, lightGreen        ; result in green
+    call SetTextColor
+    mov edx, OFFSET msgResult
     call WriteString
     mov edx, OFFSET buffer
     call WriteString
     call Crlf
+    mov eax, white
+    call SetTextColor
     jmp MainMenu
+
 NotReady:
     mov eax, lightCyan
     call SetTextColor
@@ -74,6 +92,7 @@ ExitProgram:
     call SetTextColor
     exit
 main ENDP
+
 ;------------------------------------------------------------
 ; GetInput: reads the text into buffer and the key into "key"
 ; Returns: CF = 0 if OK, CF = 1 if the key is invalid
@@ -106,4 +125,56 @@ BadKey:
     stc                        ; CF = 1 -> failure
     ret
 GetInput ENDP
+;------------------------------------------------------------
+; ShiftText: shifts every letter in the string by EBX positions
+; Receives: ESI = offset of string, EBX = shift amount
+;------------------------------------------------------------
+ShiftText PROC
+    push eax                   ; save the caller's registers
+    push ecx
+    push edx
+    push esi
+    push edi
+
+NextChar:
+    mov al, [esi]              ; get the current character
+    cmp al, 0
+    je ShiftDone               ; null terminator -> finished
+
+    cmp al, 'A'
+    jb SkipChar                ; below 'A' -> not a letter
+    cmp al, 'Z'
+    jbe IsUpper                ; 'A' to 'Z'
+    cmp al, 'a'
+    jb SkipChar                ; between 'Z' and 'a' -> not a letter
+    cmp al, 'z'
+    ja SkipChar                ; above 'z' -> not a letter
+    mov cl, 'a'                ; lowercase letter, base = 'a'
+    jmp Rotate
+
+IsUpper:
+    mov cl, 'A'                ; uppercase letter, base = 'A'
+
+Rotate:
+    sub al, cl                 ; AL = position in the alphabet (0-25)
+    movzx eax, al              ; extend to 32 bits for DIV
+    add eax, ebx               ; add the shift
+    mov edx, 0                 ; clear EDX before DIV
+    mov edi, 26
+    div edi                    ; EDX = remainder = (position + shift) mod 26
+    add dl, cl                 ; convert back to a letter
+    mov [esi], dl              ; store it in the buffer
+
+SkipChar:
+    inc esi                    ; next character
+    jmp NextChar
+
+ShiftDone:
+    pop edi                    ; restore in reverse order of the pushes
+    pop esi                    ; <-- this line was missing
+    pop edx
+    pop ecx
+    pop eax
+    ret
+ShiftText ENDP
 END main
